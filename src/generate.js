@@ -1,8 +1,9 @@
-// One ranking run for one catalogue: seeds -> candidates -> (Claude) -> scored list.
+// One ranking run for one catalogue: rated titles -> candidates -> AI similarity -> scored list.
+import { judge } from './ai.js';
 import { collectCandidates, exclusionSet, keysOf, pickSeeds, rank } from './recommend.js';
 
-const POOL_FOR_AI = 80;
-const MAX_LOOKUPS = 25;
+const POOL = 200;
+const SEQUEL_PENALTY = 4; // Off the community rating: a row should offer starting points.
 
 async function mapParallel(items, worker, size = 6) {
   const results = new Array(items.length);
@@ -19,17 +20,13 @@ async function mapParallel(items, worker, size = 6) {
 }
 
 /** One missing page must not sink a run, but Simkl being down should. */
-function tolerantDetails(client) {
-  const cache = new Map();
-  return (kind, id) => {
-    if (!cache.has(id)) {
-      cache.set(id, client.details(kind, id).catch((error) => {
-        if (error.status === 404 || error.status === 400) return null;
-        throw error;
-      }));
-    }
-    return cache.get(id);
-  };
+async function detailsOf(client, kind, id) {
+  try {
+    return await client.details(kind, id);
+  } catch (error) {
+    if (error.status === 404 || error.status === 400) return null;
+    throw error;
+  }
 }
 
 export function isReleased(details, now = new Date()) {
@@ -40,7 +37,10 @@ export function isReleased(details, now = new Date()) {
 
 export function describe(kind, details) {
   const movie = kind === 'movies' || (kind === 'anime' && details.anime_type === 'movie');
-  const { ratings = {}, ids } = details;
+  const { ids, relations } = details;
+  const ratings = details.ratings ?? {};
+  const isSequel = (relations ?? []).some((r) => r.is_direct && r.relation_type === 'prequel');
+  const community = ratings.simkl?.rating ?? ratings.imdb?.rating ?? ratings.mal?.rating ?? null;
   return {
     id: Number(ids.simkl),
     kind,
@@ -53,94 +53,51 @@ export function describe(kind, details) {
     overview: details.overview ?? '',
     poster: details.poster,
     fanart: details.fanart,
-    imdbRating: ratings?.imdb?.rating ?? null,
-    communityRating: ratings?.simkl?.rating ?? ratings?.imdb?.rating ?? ratings?.mal?.rating ?? null,
-    related: (details.relations ?? []).map((r) => Number(r.ids?.simkl)).filter(Boolean),
-    isSequel: (details.relations ?? []).some((r) => r.is_direct && r.relation_type === 'prequel'),
+    imdbRating: ratings.imdb?.rating ?? null,
+    communityRating: isSequel ? (community ?? 6.5) - SEQUEL_PENALTY : community,
+    related: (relations ?? []).map((r) => Number(r.ids?.simkl)).filter(Boolean),
   };
-}
-
-const plain = (text) => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-
-export function matchSearch(results, { title, year }) {
-  const wanted = plain(title);
-  const near = (r) => !year || !r.year || Math.abs(r.year - year) <= 1;
-  const names = (r) => [r.title, r.title_en, r.title_romaji].filter(Boolean).map(plain);
-  return results.find((r) => near(r) && names(r).includes(wanted)) ?? null;
 }
 
 /**
  * Returns `{ items, by, seeds, warning }`. `items` holds more than one row needs, so titles
  * watched before the next run can be dropped without leaving gaps.
  */
-export async function generate({ client, library, kind, config, recommend, explain = (e) => e.message }) {
+export async function generate({ client, library, kind, config, embed }) {
   const excluded = exclusionSet(library, config);
   const { liked, disliked } = pickSeeds(library, kind, config.influence);
   if (!liked.length) {
     return { items: [], by: 'none', seeds: 0, warning: 'Nothing rated 6 or higher yet. Rate a few titles on Simkl and this row fills up.' };
   }
 
-  const details = tolerantDetails(client);
   const seeds = [...liked, ...disliked];
-  await mapParallel(seeds, async (seed) => { seed.details = await details(kind, seed.id); });
+  await mapParallel(seeds, async (seed) => { seed.details = await detailsOf(client, kind, seed.id); });
 
   const libraryIds = new Set(library.map((item) => item.id));
-  const enrich = async (candidate) => {
-    const data = await details(kind, candidate.id);
-    if (!data?.ids?.imdb) return null; // Nuvio needs an IMDb id to open a title.
-    if (!isReleased(data)) return null;
-    const full = { ...describe(kind, data), matches: candidate.matches, reason: candidate.reason };
+  const complete = async (candidate) => {
+    const details = await detailsOf(client, kind, candidate.id);
+    if (!details?.ids?.imdb || !isReleased(details)) return null; // Nuvio opens titles by IMDb id.
+    const full = { ...describe(kind, details), matches: candidate.matches };
     if (keysOf(full).some((key) => excluded.has(key))) return null;
     if (kind === 'anime' && full.related.some((id) => libraryIds.has(id))) return null;
-    if (full.isSequel) full.communityRating = (full.communityRating ?? 6.5) - 4;
     return full;
   };
+  let pool = (await mapParallel(rank(collectCandidates(seeds, kind, excluded), seeds, POOL), complete)).filter(Boolean);
 
-  const target = Math.ceil(config.count * 1.5);
-  const roughly = rank(collectCandidates(seeds, kind, excluded), seeds, Math.max(POOL_FOR_AI, target) + 20);
-  const pool = (await mapParallel(roughly, enrich)).filter(Boolean);
-  const listed = rank(pool, seeds, Math.max(POOL_FOR_AI, target));
-
-  let items = listed;
-  let by = 'similarity';
+  let by = 'ai';
   let warning = null;
-  if (recommend) {
-    try {
-      // Capped to keep the request small; anything it misses is still filtered out afterwards.
-      const seen = library
-        .filter((item) => item.kind === kind && (config.excludePlanned || item.status !== 'plantowatch'))
-        .slice(-1000)
-        .map((item) => item.title);
-      const picks = await recommend({ kind, liked, disliked, candidates: listed.slice(0, POOL_FOR_AI), seen, count: target });
-      const known = new Map(listed.map((item) => [item.id, item]));
-      let lookups = 0;
-      const resolved = [];
-      for (const pick of picks) {
-        const own = known.get(pick.id);
-        if (own) {
-          resolved.push({ ...own, matches: pick.matches, reason: pick.reason });
-        } else if (lookups < MAX_LOOKUPS) {
-          lookups += 1;
-          const hit = matchSearch(await client.search(kind, pick.title), pick);
-          const full = hit && (await enrich({ id: Number(hit.ids.simkl_id ?? hit.ids.simkl), matches: pick.matches, reason: pick.reason }));
-          if (full) resolved.push(full);
-        }
-      }
-      const chosen = rank(resolved, seeds, target);
-      if (!chosen.length) throw new Error('Claude suggested nothing that could be matched on Simkl.');
-      const taken = new Set(chosen.flatMap(keysOf));
-      items = [...chosen, ...listed.filter((item) => !keysOf(item).some((key) => taken.has(key)))];
-      by = 'ai';
-    } catch (error) {
-      warning = explain(error);
-    }
+  try {
+    pool = await judge(pool, seeds, embed);
+  } catch (error) {
+    by = 'similarity';
+    warning = `The AI model could not run (${error.message.split('\n')[0]}). The next daily run tries again.`;
   }
 
   return {
     by,
-    seeds: liked.length + disliked.length,
+    seeds: seeds.length,
     warning,
-    items: items.slice(0, target + 15).map(({ matches, score, lead, related, isSequel, communityRating, ...item }) => ({
+    items: rank(pool, seeds, config.count * 2).map(({ matches, score, lead, related, communityRating, ...item }) => ({
       ...item,
       because: { title: lead.title, rating: lead.rating },
     })),

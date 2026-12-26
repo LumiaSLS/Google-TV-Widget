@@ -9,8 +9,7 @@ export function simklUrl({ kind, id, slug }) {
 }
 
 export function toMeta(item) {
-  const because = item.because ? `Because you rated ${item.because.title} ${item.because.rating}/10` : null;
-  const intro = [because, item.reason].filter(Boolean).join(': ');
+  const because = `Because you rated ${item.because.title} ${item.because.rating}/10`;
   return {
     id: item.ids.imdb,
     type: item.media,
@@ -18,13 +17,12 @@ export function toMeta(item) {
     poster: image('posters', item.poster, '_m'),
     posterShape: 'poster',
     background: image('fanart', item.fanart, '_medium'),
-    description: [intro, item.overview].filter(Boolean).join('\n\n'),
+    description: [because, item.overview].filter(Boolean).join('\n\n'),
     releaseInfo: item.year ? String(item.year) : undefined,
     imdbRating: item.imdbRating ? item.imdbRating.toFixed(1) : undefined,
     genres: item.genres ?? [],
     // Extra fields for the website's preview; add-on clients ignore them.
     because: item.because,
-    reason: item.reason,
     simklUrl: simklUrl(item),
   };
 }

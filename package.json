@@ -12,11 +12,10 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.25.0",
+    "@huggingface/transformers": "^4.3.2",
     "blakejs": "^1.2.1",
     "esbuild": "^0.28.2",
-    "tweetnacl": "^1.0.3",
-    "zod": "^4.6.7"
+    "tweetnacl": "^1.0.3"
   },
   "devDependencies": {
     "@fontsource-variable/bricolage-grotesque": "^6.0.0",

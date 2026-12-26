@@ -13,8 +13,8 @@ test('secrets sealed in the browser open with libsodium, as on GitHub', async ()
 });
 
 test('settings survive a round trip and bad values fall back to safe ones', () => {
-  const config = normalizeConfig({ simklClientId: ' abc ', count: 999, influence: 'x', modelTier: 'other', catalogs: { anime: false } });
-  assert.deepEqual([config.simklClientId, config.count, config.influence, config.modelTier], ['abc', 60, 2, 'opus']);
+  const config = normalizeConfig({ simklClientId: ' abc ', count: 999, influence: 'x', catalogs: { anime: false } });
+  assert.deepEqual([config.simklClientId, config.count, config.influence], ['abc', 60, 2]);
   assert.deepEqual(config.catalogs, { tv: true, movies: true, anime: false });
   assert.deepEqual(parseConfig(JSON.stringify(config)), config);
   assert.throws(() => parseConfig('{'), /Save the settings again/);

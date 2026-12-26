@@ -37,7 +37,7 @@
 
     <section id="setup" class="setup">
       <h2 id="setup-title">Set it up</h2>
-      <p id="setup-lead">You need about five minutes. Everything runs in your own GitHub repository; there is no other server.</p>
+      <p id="setup-lead">You need about five minutes, and nothing here costs money. An open-source AI model compares the stories of titles inside your own GitHub repository; there is no other server.</p>
 
       <form id="form" novalidate>
         <fieldset class="step" id="step-github">
@@ -56,7 +56,7 @@
 
         <fieldset class="step" id="step-simkl" disabled>
           <legend>Connect Simkl</legend>
-          <p>Simkl wants every app registered. <a target="_blank" rel="noopener" href="https://simkl.com/settings/developer/">Create an app on Simkl</a>, choose AUTH V2 and the type "TV, devices &amp; command line", then copy its client ID.</p>
+          <p>Simkl wants every app registered, which is free. <a target="_blank" rel="noopener" href="https://simkl.com/settings/developer/">Create an app on Simkl</a>, choose AUTH V2 and the type "TV, devices &amp; command line", then copy its client ID.</p>
           <label>Simkl client ID <input id="client-id" type="text" autocomplete="off" spellcheck="false"></label>
           <div class="actions"><button id="connect" type="button">Connect Simkl</button><span class="note" id="simkl-note" role="status"></span></div>
           <div id="code-box" class="code-box" hidden>
@@ -64,22 +64,6 @@
             <output id="user-code"></output>
             <a id="approve" class="button" target="_blank" rel="noopener" href="https://simkl.com/pin">Approve on Simkl</a>
           </div>
-        </fieldset>
-
-        <fieldset class="step" id="step-claude" disabled>
-          <legend>Add Claude <span class="optional">optional</span></legend>
-          <p>With a <a target="_blank" rel="noopener" href="https://platform.claude.com/settings/keys">Claude API key</a>, Claude judges how alike titles really are and adds finds of its own. It is billed to your Claude account. Without a key, the lists use Simkl's own "similar titles", weighted by your ratings all the same.</p>
-          <label>Claude API key
-            <input id="claude-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
-          </label>
-          <span class="note" id="claude-note" role="status"></span>
-          <label>Model
-            <select id="model">
-              <option value="opus">Opus: best judgement, very roughly $0.70 per update of all three lists</option>
-              <option value="sonnet">Sonnet: very roughly $0.35</option>
-              <option value="haiku">Haiku: a few cents at most</option>
-            </select>
-          </label>
         </fieldset>
 
         <fieldset class="step" id="step-lists" disabled>
@@ -101,9 +85,9 @@
             <label>Titles per list <input id="count" type="number" min="10" max="60" step="5" inputmode="numeric"></label>
             <label>New picks
               <select id="refresh">
-                <option value="1">Daily, if my ratings changed</option>
-                <option value="7">Weekly, if my ratings changed</option>
-                <option value="30">Monthly, if my ratings changed</option>
+                <option value="1">The day after I rate something</option>
+                <option value="7">At most once a week</option>
+                <option value="30">At most once a month</option>
               </select>
             </label>
           </div>
@@ -120,7 +104,7 @@
     </section>
 
     <footer>
-      <p>This page is public, and so are the lists on it, including the ratings named in "because you rated". Your Simkl connection, your full library and your keys are not.</p>
+      <p>This page is public, and so are the lists on it, including the ratings named in "because you rated". Your Simkl connection and your full library are not.</p>
       <p>Movie, TV and anime data from <a href="https://simkl.com">Simkl</a>. Not affiliated with Simkl or Nuvio.</p>
     </footer>
   </main>

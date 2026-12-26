@@ -1,5 +1,5 @@
 import {
-  DEFAULTS, KIND_ORDER, normalizeConfig, parseConfig, ratingWeight, SECRET_ANTHROPIC, SECRET_SIMKL,
+  DEFAULTS, KIND_ORDER, normalizeConfig, parseConfig, ratingWeight, SECRET_SIMKL,
 } from '../src/config.js';
 import { GitHub } from './github.js';
 import { requestCode, waitForApproval } from './simkl-connect.js';
@@ -30,15 +30,13 @@ function poster(meta) {
   const image = element('img', { src: meta.poster ?? '', alt: '', loading: 'lazy', width: 170, height: 250 });
   image.addEventListener('error', () => image.classList.add('missing'), { once: true });
   const because = meta.because ? element('span', { className: 'because' }, `Like ${meta.because.title}, `, element('b', {}, `${meta.because.rating}`)) : '';
-  return element('li', {}, element('a', { href: meta.simklUrl, target: '_blank', rel: 'noopener', title: meta.reason ?? '' },
+  return element('li', {}, element('a', { href: meta.simklUrl, target: '_blank', rel: 'noopener' },
     image, element('span', { className: 'title' }, meta.name), because));
 }
 
-const SOURCE = { ai: 'Ranked with Claude', similarity: 'Ranked without Claude' };
-
 function list(info, metas) {
-  const updated = info.updatedAt && new Date(info.updatedAt).toLocaleDateString(undefined, { dateStyle: 'medium' });
-  const about = [SOURCE[info.by], updated].filter(Boolean).join(', ');
+  const date = info.updatedAt && new Date(info.updatedAt).toLocaleDateString(undefined, { dateStyle: 'medium' });
+  const about = date && info.by !== 'none' ? `Picked ${date}` : '';
   const section = element('section', { className: 'list' }, element('div', { className: 'list-head' }, element('h2', {}, info.name), element('p', {}, about)));
   if (info.warning) section.append(element('p', { className: info.by === 'none' ? 'hint' : 'warning' }, info.warning));
   if (metas.length) section.append(element('ul', { className: 'posters', tabIndex: 0, ariaLabel: info.name }, ...metas.map(poster)));
@@ -114,7 +112,6 @@ function fillForm(config) {
   $('influence').value = config.influence;
   $('count').value = config.count;
   $('exclude-planned').checked = config.excludePlanned;
-  $('model').value = config.modelTier;
   const refresh = [...$('refresh').options].map((o) => Number(o.value)).filter((days) => days <= config.refreshDays).pop();
   $('refresh').value = String(refresh);
   drawChart();
@@ -128,13 +125,12 @@ function readForm() {
     count: $('count').value,
     excludePlanned: $('exclude-planned').checked,
     refreshDays: $('refresh').value,
-    modelTier: $('model').value,
   });
 }
 
 function updateButtons() {
   const ready = Boolean(github) && !busy;
-  for (const id of ['step-simkl', 'step-claude', 'step-lists']) $(id).disabled = !ready;
+  for (const id of ['step-simkl', 'step-lists']) $(id).disabled = !ready;
   $('step-github').disabled = busy;
   $('save').disabled = !ready;
   $('rebuild').disabled = !ready;
@@ -154,9 +150,6 @@ async function unlock() {
     if (stored.has(SECRET_SIMKL)) {
       note('simkl-note', 'Already connected. Connect again only to switch accounts.', 'good');
       $('connect').textContent = 'Connect again';
-    }
-    if (stored.has(SECRET_ANTHROPIC)) {
-      note('claude-note', 'A key is saved. Leave the field empty to keep it.', 'good');
     }
   } catch (error) {
     github = null;
@@ -194,7 +187,7 @@ async function connectSimkl() {
 function problemWith(config) {
   if (!refreshToken && !stored.has(SECRET_SIMKL)) return 'Connect Simkl first (step 2).';
   if (!config.simklClientId) return 'Enter your Simkl client ID (step 2).';
-  if (!KIND_ORDER.some((kind) => config.catalogs[kind])) return 'Choose at least one list (step 4).';
+  if (!KIND_ORDER.some((kind) => config.catalogs[kind])) return 'Choose at least one list (step 3).';
   return null;
 }
 
@@ -210,13 +203,6 @@ async function save({ force = false } = {}) {
       await github.saveSecret(SECRET_SIMKL, refreshToken);
       stored.add(SECRET_SIMKL);
       refreshToken = null;
-    }
-    const key = $('claude-key').value.trim();
-    if (key) {
-      await github.saveSecret(SECRET_ANTHROPIC, key);
-      stored.add(SECRET_ANTHROPIC);
-      $('claude-key').value = '';
-      note('claude-note', 'A key is saved. Leave the field empty to keep it.', 'good');
     }
     await github.saveConfig(config);
     fillForm(config);

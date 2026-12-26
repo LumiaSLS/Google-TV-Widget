@@ -6,21 +6,19 @@ export { ratingWeight };
 export const APP_NAME = 'simkl-ai-recs';
 export const APP_VERSION = '1.0';
 
-// Repository variable and secrets that hold the configuration.
+// Repository variable and secret that hold the configuration.
 export const CONFIG_VARIABLE = 'REC_CONFIG';
 export const SECRET_SIMKL = 'SIMKL_REFRESH_TOKEN';
-export const SECRET_ANTHROPIC = 'ANTHROPIC_API_KEY';
 export const WORKFLOW_FILE = 'update.yml';
 
 // `type` is the Stremio/Nuvio content type of the catalogue itself. Anime films inside the
 // anime catalogue still carry their own "movie" type.
 export const KINDS = {
-  tv: { catalogId: 'ai-tv', type: 'series', name: 'AI Recommended TV Shows', endpoint: 'tv', search: 'tv', noun: 'TV shows' },
-  movies: { catalogId: 'ai-movies', type: 'movie', name: 'AI Recommended Movies', endpoint: 'movies', search: 'movie', noun: 'movies' },
-  anime: { catalogId: 'ai-anime', type: 'series', name: 'AI Recommended Anime', endpoint: 'anime', search: 'anime', noun: 'anime' },
+  tv: { catalogId: 'ai-tv', type: 'series', name: 'AI Recommended TV Shows', endpoint: 'tv' },
+  movies: { catalogId: 'ai-movies', type: 'movie', name: 'AI Recommended Movies', endpoint: 'movies' },
+  anime: { catalogId: 'ai-anime', type: 'series', name: 'AI Recommended Anime', endpoint: 'anime' },
 };
 export const KIND_ORDER = ['tv', 'movies', 'anime'];
-export const MODEL_TIERS = ['opus', 'sonnet', 'haiku'];
 
 export const DEFAULTS = {
   simklClientId: '',
@@ -28,8 +26,7 @@ export const DEFAULTS = {
   count: 30,
   influence: 2,
   excludePlanned: true,
-  refreshDays: 7,
-  modelTier: 'opus',
+  refreshDays: 1,
 };
 
 const clamp = (value, min, max, fallback) => {
@@ -50,7 +47,6 @@ export function normalizeConfig(input) {
     influence: clamp(raw.influence, 1, 4, DEFAULTS.influence),
     excludePlanned: typeof raw.excludePlanned === 'boolean' ? raw.excludePlanned : DEFAULTS.excludePlanned,
     refreshDays: Math.round(clamp(raw.refreshDays, 1, 60, DEFAULTS.refreshDays)),
-    modelTier: MODEL_TIERS.includes(raw.modelTier) ? raw.modelTier : DEFAULTS.modelTier,
   };
 }
 

@@ -95,10 +95,6 @@ export class SimklClient {
   details(kind, id) {
     return this.request(this.url(`/${KINDS[kind].endpoint}/${id}`));
   }
-
-  async search(kind, query) {
-    return (await this.user(`/search/${KINDS[kind].search}`, { q: query, limit: 5 })) ?? [];
-  }
 }
 
 export function toLibraryItem(kind, row) {

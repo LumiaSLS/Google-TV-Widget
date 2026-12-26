@@ -5,8 +5,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { buildManifest, catalogPath, toMeta } from './addon.js';
-import { createAi, explainAiError } from './ai.js';
-import { CONFIG_VARIABLE, KINDS, KIND_ORDER, parseConfig, SECRET_ANTHROPIC, SECRET_SIMKL } from './config.js';
+import { createEmbedder } from './ai.js';
+import { CONFIG_VARIABLE, KINDS, KIND_ORDER, parseConfig, SECRET_SIMKL } from './config.js';
 import { generate } from './generate.js';
 import { exclusionSet, keysOf } from './recommend.js';
 import { SimklClient, syncLibrary } from './simkl.js';
@@ -19,15 +19,15 @@ const hash = (value) => createHash('sha256').update(JSON.stringify(value)).diges
 /** What a ranking was made from. When either part changes, the ranking is out of date. */
 export function fingerprints(library, kind, config) {
   const rated = library.filter((i) => i.kind === kind && i.rating).map((i) => [i.id, i.rating]).sort((a, b) => a[0] - b[0]);
-  const { influence, count, excludePlanned, modelTier } = config;
-  return { ratings: hash(rated), settings: hash([influence, count, excludePlanned, modelTier]) };
+  const { influence, count, excludePlanned } = config;
+  return { ratings: hash(rated), settings: hash([influence, count, excludePlanned]) };
 }
 
-export function isDue(ranking, prints, { now, refreshDays, hasAi, force }) {
+export function isDue(ranking, prints, { now, refreshDays, force }) {
   if (force || !ranking) return true;
   if (ranking.settings !== prints.settings) return true;
-  if (hasAi && ranking.by === 'similarity') return true; // Claude was added, or failed last time.
   if (ranking.by === 'none') return ranking.ratings !== prints.ratings;
+  if (ranking.warning) return true; // The AI model failed last time.
   // A little under a whole number of days, so a cron run that starts early still counts.
   return ranking.ratings !== prints.ratings && now - ranking.at >= refreshDays * DAY - DAY / 4;
 }
@@ -38,7 +38,7 @@ export function visibleItems(ranking, library, config) {
   return (ranking?.items ?? []).filter((item) => !keysOf(item).some((key) => excluded.has(key))).slice(0, config.count);
 }
 
-export async function update({ config, secrets, state, client, recommend, now = Date.now(), force = false, log = console.log }) {
+export async function update({ config, state, client, embed, now = Date.now(), force = false, log = console.log }) {
   const synced = await syncLibrary(client, state?.sync ?? null);
   log(`Library: ${synced.library.length} titles${synced.changed ? '' : ' (unchanged)'}`);
   const rankings = { ...state?.rankings };
@@ -46,13 +46,13 @@ export async function update({ config, secrets, state, client, recommend, now = 
     if (!config.catalogs[kind]) continue;
     const prints = fingerprints(synced.library, kind, config);
     const previous = rankings[kind];
-    if (!isDue(previous, prints, { now, refreshDays: config.refreshDays, hasAi: Boolean(secrets.anthropic), force })) {
+    if (!isDue(previous, prints, { now, refreshDays: config.refreshDays, force })) {
       log(`${KINDS[kind].name}: up to date`);
       continue;
     }
-    const result = await generate({ client, library: synced.library, kind, config, recommend, explain: explainAiError });
-    if (result.warning && result.by === 'similarity' && previous?.by === 'ai') {
-      // Claude failed: an older list by Claude beats a fresh one without it. Tried again tomorrow.
+    const result = await generate({ client, library: synced.library, kind, config, embed });
+    if (result.by === 'similarity' && previous?.by === 'ai') {
+      // An older list by the AI model beats a fresh one without it. Tried again tomorrow.
       rankings[kind] = { ...previous, warning: result.warning };
       log(`${KINDS[kind].name}: kept the previous list. ${result.warning}`);
       continue;
@@ -111,15 +111,15 @@ async function main(env = process.env) {
   const siteUrl = (env.SITE_URL || `https://${owner.toLowerCase()}.github.io/${repo}`).replace(/\/$/, '');
   const scheduled = env.GITHUB_EVENT_NAME === 'schedule';
   const config = parseConfig(env[CONFIG_VARIABLE]);
-  const secrets = { simkl: env[SECRET_SIMKL]?.trim(), anthropic: env[SECRET_ANTHROPIC]?.trim() };
-  const configured = Boolean(config.simklClientId && secrets.simkl);
+  const refreshToken = env[SECRET_SIMKL]?.trim();
+  const configured = Boolean(config.simklClientId && refreshToken);
 
   let state = null;
   if (configured) {
-    const previous = await loadState(statePath, secrets.simkl);
-    const client = new SimklClient({ clientId: config.simklClientId, refreshToken: secrets.simkl, token: previous?.token });
-    const recommend = secrets.anthropic ? createAi({ apiKey: secrets.anthropic, tier: config.modelTier }) : null;
-    state = await update({ config, secrets, state: previous, client, recommend, force: env.FORCE === 'true' });
+    const previous = await loadState(statePath, refreshToken);
+    const client = new SimklClient({ clientId: config.simklClientId, refreshToken, token: previous?.token });
+    const embed = createEmbedder({ cacheDir: env.MODEL_DIR || join(ROOT, '.models') });
+    state = await update({ config, state: previous, client, embed, force: env.FORCE === 'true' });
     state.published = previous?.published;
   } else {
     console.log('Not set up yet: publishing the website without recommendations.');
@@ -129,7 +129,7 @@ async function main(env = process.env) {
   const published = hash(files);
   const deploy = !scheduled || (configured && published !== state.published);
   if (deploy) await writeSite(out, files);
-  if (configured) await saveState(statePath, { ...state, published }, secrets.simkl);
+  if (configured) await saveState(statePath, { ...state, published }, refreshToken);
   console.log(deploy ? 'Site written.' : 'Nothing changed: no deployment needed.');
   if (env.GITHUB_OUTPUT) await appendFile(env.GITHUB_OUTPUT, `deploy=${deploy}\nconfigured=${configured}\n`);
 }

@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createAi } from '../src/ai.js';
+import { likeness } from '../src/ai.js';
 import { siteData, update } from '../src/build.js';
 import { normalizeConfig } from '../src/config.js';
-import { matchSearch } from '../src/generate.js';
 import { SimklClient } from '../src/simkl.js';
 import { activities, fakeFetch, near, row, series, TOKEN_ROUTE } from './helpers.js';
 
@@ -13,7 +12,6 @@ const liked = series(2, 'Liked');
 const [c10, c11, c12, c13] = [10, 11, 12, 13].map((id) => series(id, `Candidate ${id}`));
 const future = series(14, 'Not out yet', { first_aired: '2999-01-01' });
 const noImdb = series(15, 'No IMDb', { ids: { simkl: 15, slug: 'x' } });
-const extra = series(50, 'Hidden Gem', { year: 2019 });
 loved.users_recommendations = [c10, c11, future, noImdb].map((d) => near(d));
 liked.users_recommendations = [c12, c13].map((d) => near(d));
 
@@ -23,29 +21,25 @@ const routes = (shows, stamp = 't1', moved = {}) => ({
   'GET /sync/activities': activities(stamp, moved),
   'GET /sync/all-items/shows': { shows }, 'GET /sync/all-items/movies': {}, 'GET /sync/all-items/anime': {},
   'GET /sync/all-items': { shows }, 'GET /sync/ratings/shows': { shows },
-  ...Object.fromEntries([loved, liked, c10, c11, c12, c13, future, noImdb, extra].map((d) => [`GET /tv/${d.ids.simkl}`, d])),
-  'GET /search/tv': [{ title: 'Hidden Gem', year: 2019, ids: { simkl_id: 50 } }],
+  ...Object.fromEntries([loved, liked, c10, c11, c12, c13, future, noImdb].map((d) => [`GET /tv/${d.ids.simkl}`, d])),
 });
 const library = [row(loved, { rating: 10 }), row(liked, { rating: 7 })];
 const run = async (options) => {
   const fake = fakeFetch(options.routes ?? routes(library));
   const client = new SimklClient({ clientId: 'cid', refreshToken: 'rt', token: options.state?.token, fetch: fake.fetch, pause: 0 });
-  const state = await update({ config, secrets: {}, state: null, client, log() {}, ...options });
+  const state = await update({ config, embed: broken, state: null, client, log() {}, ...options });
   return { state, calls: fake.calls, files: siteData({ config: options.config ?? config, state, configured: true, siteUrl: 'https://o.github.io/r', owner: 'O' }) };
 };
 const tv = (files) => files['catalog/series/ai-tv.json'].metas;
 
-/** Stands in for the Claude client; answers with fixed picks and keeps the request. */
-const fakeClaude = (picks, stop = 'end_turn') => {
-  const requests = [];
-  return {
-    requests,
-    models: { async* list() { yield { id: 'claude-haiku-9' }; yield { id: 'claude-opus-9-1' }; yield { id: 'claude-opus-9' }; } },
-    beta: { messages: { stream(request) { requests.push(request); return { finalMessage: async () => ({ stop_reason: stop, parsed_output: stop === 'end_turn' ? { picks } : null }) }; } } },
-  };
-};
+const broken = async () => { throw new Error('offline'); };
+/** A model that knows which stories are alike: titles in the same group get the same vector. */
+const embedder = (groups) => async (texts) => texts.map((text) => {
+  const group = groups.findIndex((titles) => titles.some((title) => text.endsWith(`About ${title}`)));
+  return Array.from({ length: 8 }, (_, i) => (i === (group < 0 ? 7 : group) ? 1 : 0));
+});
 
-test('without Claude: a working add-on, ordered by the rating of the related title', async () => {
+test('a working add-on, ordered by the rating of the related title', async () => {
   const { files } = await run({});
   assert.deepEqual(tv(files).map((m) => m.id), ['tt10', 'tt11', 'tt12', 'tt13']);
   const [first] = tv(files);
@@ -61,25 +55,32 @@ test('without Claude: a working add-on, ordered by the rating of the related tit
   assert.match(files['status.json'].catalogs[1].warning, /Nothing rated 6 or higher/);
 });
 
-test('with Claude: its similarities are weighted by the ratings, and its own finds are looked up', async () => {
-  const claude = fakeClaude([
-    { candidate_id: 12, title: 'x', year: null, matches: [{ seed: 1, similarity: 100 }], reason: 'Near the 7' },
-    { candidate_id: null, title: 'Hidden Gem', year: 2020, matches: [{ seed: 0, similarity: 80 }], reason: 'Near the 10' },
-    { candidate_id: 11, title: 'x', year: null, matches: [{ seed: 77, similarity: 90 }], reason: 'Unknown seed' },
-  ]);
-  const { files, state } = await run({ secrets: { anthropic: 'k' }, recommend: createAi({ tier: 'opus', client: claude }) });
-  assert.deepEqual(tv(files).map((m) => m.id).slice(0, 2), ['tt50', 'tt12']);
-  assert.match(tv(files)[0].description, /^Because you rated Loved 10\/10: Near the 10/);
+test('the AI model reorders by story, still weighted by the ratings', async () => {
+  const { files, state } = await run({ embed: embedder([['Loved', 'Candidate 11', 'Candidate 13'], ['Liked', 'Candidate 12']]) });
+  // 11 tells the story of the 10. 13 was only listed next to the 7, but the model links it to the 10.
+  assert.deepEqual(tv(files).map((m) => m.id), ['tt11', 'tt13', 'tt10', 'tt12']);
+  assert.deepEqual(tv(files)[1].because, { title: 'Loved', rating: 10 });
   assert.equal(state.rankings.tv.by, 'ai');
-  assert.equal(claude.requests[0].model, 'claude-opus-9-1');
-  assert.match(claude.requests[0].messages[0].content, /"rating":10/);
+  assert.equal(state.rankings.tv.warning, null);
+});
+
+test('likeness: same story beats same genre beats neither', () => {
+  const [a, b] = [[1, 0], [0, 1]];
+  const title = (vector, genres) => ({ vector, genres });
+  const same = likeness(title(a, ['Drama']), title(a, ['Drama']));
+  const story = likeness(title(a, ['Drama']), title(a, ['Comedy']));
+  const genre = likeness(title(a, ['Drama']), title(b, ['Drama']));
+  assert.ok(same === 1 && same > story && story > genre && genre > 0);
+  assert.equal(likeness(title(a, ['Drama']), title(b, ['Comedy'])), 0);
 });
 
 test('watched titles leave the list at once, but new picks wait for the refresh interval', async () => {
   const start = Date.now();
-  const first = await run({ now: start });
+  const embed = embedder([]);
+  const weekly = { ...config, refreshDays: 7 };
+  const first = await run({ now: start, embed, config: weekly });
   const after = [...library, row(c10, { rating: 9 })];
-  const options = { state: first.state, routes: routes(after, 't2', { 'tv_shows.completed': 't2', 'tv_shows.rated_at': 't2' }) };
+  const options = { embed, config: weekly, state: first.state, routes: routes(after, 't2', { 'tv_shows.completed': 't2', 'tv_shows.rated_at': 't2' }) };
   const nextDay = await run({ ...options, now: start + DAY });
   assert.deepEqual(tv(nextDay.files).map((m) => m.id), ['tt11', 'tt12', 'tt13']);
   assert.equal(nextDay.state.rankings.tv.at, start);
@@ -88,22 +89,15 @@ test('watched titles leave the list at once, but new picks wait for the refresh 
   assert.equal(nextWeek.state.rankings.tv.at, start + 7 * DAY);
 });
 
-test('when Claude fails, the last good list stays; without one, similarity takes over', async () => {
-  const good = createAi({ tier: 'opus', client: fakeClaude([{ candidate_id: 12, title: 'x', year: null, matches: [{ seed: 1, similarity: 90 }], reason: 'r' }]) });
-  const bad = createAi({ tier: 'opus', client: fakeClaude([], 'refusal') });
-  const secrets = { anthropic: 'k' };
-  const first = await run({ secrets, recommend: good });
-  const kept = await run({ secrets, recommend: bad, state: first.state, force: true });
+test('when the model fails, the last good list stays; without one, viewer lists take over', async () => {
+  const first = await run({ embed: embedder([['Liked', 'Candidate 13']]) });
+  const kept = await run({ state: first.state, force: true });
   assert.equal(kept.state.rankings.tv.by, 'ai');
   assert.deepEqual(tv(kept.files), tv(first.files));
   assert.ok(kept.files['status.json'].catalogs[0].warning);
-  const fresh = await run({ secrets, recommend: bad });
+  const retried = await run({ state: kept.state, embed: embedder([]) });
+  assert.equal(retried.state.rankings.tv.warning, null);
+  const fresh = await run({});
   assert.equal(fresh.state.rankings.tv.by, 'similarity');
   assert.equal(tv(fresh.files).length, 4);
-});
-
-test('search results must match by title and year', () => {
-  const results = [{ title: 'Dark Matter', year: 2015 }, { title: 'Dark', year: 1999 }, { title: 'Dárk!', year: 2017 }];
-  assert.equal(matchSearch(results, { title: 'Dark', year: 2018 }), results[2]);
-  assert.equal(matchSearch(results, { title: 'Darkest', year: 2018 }), null);
 });
