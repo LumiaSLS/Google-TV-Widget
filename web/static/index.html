@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https://wsrv.nl data:; connect-src 'self' https://api.github.com https://api.simkl.com; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <title>AI Recommendations for Simkl</title>
+  <meta name="description" content="TV shows, movies and anime picked from your own Simkl ratings, as an add-on for Nuvio.">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main>
+    <header class="intro">
+      <h1>What to watch next, going by your own ratings</h1>
+      <p>This site builds up to three rows for Nuvio from the ratings in your Simkl account. The higher you rated something, the more the picks resemble it.</p>
+    </header>
+
+    <section id="install" class="panel install" hidden>
+      <h2>Install in Nuvio</h2>
+      <ol class="plain-steps">
+        <li>In Nuvio, open the add-ons screen. On a TV, "Manage from phone" saves you the typing.</li>
+        <li>Paste this address and choose Install.</li>
+      </ol>
+      <div class="field-row">
+        <input id="manifest-url" type="text" readonly aria-label="Add-on address">
+        <button id="copy" type="button">Copy address</button>
+        <a id="open-app" class="button quiet" href="#">Open in Nuvio</a>
+      </div>
+      <p class="hint">Keep an add-on that supplies title details, such as Cinemeta, installed next to this one. The rows update by themselves; you only install once.</p>
+    </section>
+
+    <section id="lists" class="lists" hidden aria-label="Your lists"></section>
+
+    <section id="setup" class="setup">
+      <h2 id="setup-title">Set it up</h2>
+      <p id="setup-lead">You need about five minutes, and nothing here costs money. An open-source AI model compares the stories of titles inside your own GitHub repository; there is no other server.</p>
+
+      <form id="form" novalidate>
+        <fieldset class="step" id="step-github">
+          <legend>Let this page change your repository</legend>
+          <p>This page stores your settings in the repository behind it. For that it needs a GitHub token limited to that one repository. The token stays in this tab and is forgotten when you close it.</p>
+          <div class="pair">
+            <label>Owner <input id="owner" type="text" autocomplete="off" spellcheck="false" required></label>
+            <label>Repository <input id="repo" type="text" autocomplete="off" spellcheck="false" required></label>
+          </div>
+          <p><a id="token-link" target="_blank" rel="noopener" href="https://github.com/settings/personal-access-tokens/new">Create a token on GitHub</a>. The permissions are filled in for you. Under "Repository access", choose "Only select repositories" and pick <strong id="repo-name">your repository</strong>.</p>
+          <label>GitHub token
+            <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+          </label>
+          <div class="actions"><button id="unlock" type="button">Check token</button><span class="note" id="github-note" role="status"></span></div>
+        </fieldset>
+
+        <fieldset class="step" id="step-simkl" disabled>
+          <legend>Connect Simkl</legend>
+          <p>Simkl wants every app registered, which is free. <a target="_blank" rel="noopener" href="https://simkl.com/settings/developer/">Create an app on Simkl</a>, choose AUTH V2 and the type "TV, devices &amp; command line", then copy its client ID.</p>
+          <label>Simkl client ID <input id="client-id" type="text" autocomplete="off" spellcheck="false"></label>
+          <div class="actions"><button id="connect" type="button">Connect Simkl</button><span class="note" id="simkl-note" role="status"></span></div>
+          <div id="code-box" class="code-box" hidden>
+            <p>Approve this code on Simkl. Access is read-only.</p>
+            <output id="user-code"></output>
+            <a id="approve" class="button" target="_blank" rel="noopener" href="https://simkl.com/pin">Approve on Simkl</a>
+          </div>
+        </fieldset>
+
+        <fieldset class="step" id="step-lists" disabled>
+          <legend>Choose your lists</legend>
+          <div class="checks">
+            <label><input type="checkbox" id="kind-tv"> TV shows</label>
+            <label><input type="checkbox" id="kind-movies"> Movies</label>
+            <label><input type="checkbox" id="kind-anime"> Anime</label>
+          </div>
+
+          <div class="influence">
+            <label for="influence">How much more a high rating counts</label>
+            <div class="chart" id="chart" role="img"></div>
+            <input id="influence" type="range" min="1" max="4" step="0.25">
+            <div class="ends"><span>A little</span><span>Almost only my 10s</span></div>
+          </div>
+
+          <div class="pair">
+            <label>Titles per list <input id="count" type="number" min="10" max="60" step="5" inputmode="numeric"></label>
+            <label>New picks
+              <select id="refresh">
+                <option value="1">The day after I rate something</option>
+                <option value="7">At most once a week</option>
+                <option value="30">At most once a month</option>
+              </select>
+            </label>
+          </div>
+          <div class="stack">
+            <label class="check"><input type="checkbox" id="exclude-watched"> Leave out titles I have already watched</label>
+            <label class="check"><input type="checkbox" id="exclude-planned"> Leave out titles already on my Plan to Watch list</label>
+          </div>
+          <p class="hint">Watched titles come from your Simkl list, rated or not. New ones drop out of the rows within a day. Titles you are still watching, put on hold, dropped or rated 5 or lower are always left out.</p>
+        </fieldset>
+
+        <div class="save">
+          <button id="save" type="submit" disabled>Save and build lists</button>
+          <button id="rebuild" type="button" class="quiet" disabled hidden>Build new lists now</button>
+          <p id="progress" role="status"></p>
+        </div>
+      </form>
+    </section>
+
+    <footer>
+      <p>This page is public, and so are the lists on it, including the ratings named in "because you rated". Your Simkl connection and your full library are not.</p>
+      <p>Movie, TV and anime data from <a href="https://simkl.com">Simkl</a>. Not affiliated with Simkl or Nuvio.</p>
+    </footer>
+  </main>
+</body>
+</html>
