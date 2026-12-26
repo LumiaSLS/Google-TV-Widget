@@ -2,6 +2,7 @@
 // each title's genres and story into a vector; titles with alike stories get alike vectors.
 // No account, no key, no costs, and nothing about the library is sent anywhere.
 import { env, pipeline } from '@huggingface/transformers';
+import { sameTitle } from './recommend.js';
 
 const MODEL = 'Xenova/all-mpnet-base-v2';
 const REVISION = 'e086c5e0b3a57b0ce46dd6d9c0662948860b35f3'; // Pinned, so results stay the same.
@@ -54,13 +55,14 @@ export async function judge(candidates, seeds, embed) {
     ...candidates,
   ];
   const vectors = await embed(described.map(textOf));
-  const seedTexts = known.map((seed, i) => ({ id: seed.id, genres: seed.details.genres, vector: vectors[i] }));
+  const seedTexts = known.map((seed, i) => ({ ...seed, genres: seed.details.genres, vector: vectors[i] }));
   return candidates.map((candidate, index) => {
     if (!candidate.overview) return candidate;
     const self = { genres: candidate.genres, vector: vectors[known.length + index] };
     const listed = new Map(candidate.matches.map((m) => [m.seedId, m.similarity]));
     const matches = [];
     for (const seed of seedTexts) {
+      if (sameTitle(candidate, seed)) continue;
       const alike = likeness(self, seed);
       const byViewers = listed.get(seed.id);
       if (byViewers !== undefined) matches.push({ seedId: seed.id, similarity: 0.6 * alike + 0.4 * byViewers });

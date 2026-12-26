@@ -91,8 +91,11 @@
               </select>
             </label>
           </div>
-          <label class="check"><input type="checkbox" id="exclude-planned"> Leave out titles already on my Plan to Watch list</label>
-          <p class="hint">Titles you have watched never appear. They drop out of the rows within a day.</p>
+          <div class="stack">
+            <label class="check"><input type="checkbox" id="exclude-watched"> Leave out titles I have already watched</label>
+            <label class="check"><input type="checkbox" id="exclude-planned"> Leave out titles already on my Plan to Watch list</label>
+          </div>
+          <p class="hint">Watched titles come from your Simkl list, rated or not. New ones drop out of the rows within a day. Titles you are still watching, put on hold, dropped or rated 5 or lower are always left out.</p>
         </fieldset>
 
         <div class="save">

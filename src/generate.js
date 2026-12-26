@@ -1,6 +1,6 @@
 // One ranking run for one catalogue: rated titles -> candidates -> AI similarity -> scored list.
 import { judge } from './ai.js';
-import { collectCandidates, exclusionSet, keysOf, pickSeeds, rank } from './recommend.js';
+import { collectCandidates, exclusionSet, keysOf, pickSeeds, rank, sameTitle } from './recommend.js';
 
 const POOL = 200;
 const SEQUEL_PENALTY = 4; // Off the community rating: a row should offer starting points.
@@ -73,13 +73,17 @@ export async function generate({ client, library, kind, config, embed }) {
   const seeds = [...liked, ...disliked];
   await mapParallel(seeds, async (seed) => { seed.details = await detailsOf(client, kind, seed.id); });
 
+  const seedsById = new Map(seeds.map((seed) => [seed.id, seed]));
   const libraryIds = new Set(library.map((item) => item.id));
   const complete = async (candidate) => {
     const details = await detailsOf(client, kind, candidate.id);
     if (!details?.ids?.imdb || !isReleased(details)) return null; // Nuvio opens titles by IMDb id.
-    const full = { ...describe(kind, details), matches: candidate.matches };
+    const full = describe(kind, details);
+    // With watched titles allowed, a title must not be suggested for resembling itself.
+    full.matches = candidate.matches.filter((match) => !sameTitle(full, seedsById.get(match.seedId)));
     if (keysOf(full).some((key) => excluded.has(key))) return null;
-    if (kind === 'anime' && full.related.some((id) => libraryIds.has(id))) return null;
+    // A new season of something in the library is not a discovery.
+    if (kind === 'anime' && !libraryIds.has(full.id) && full.related.some((id) => libraryIds.has(id))) return null;
     return full;
   };
   let pool = (await mapParallel(rank(collectCandidates(seeds, kind, excluded), seeds, POOL), complete)).filter(Boolean);

@@ -66,7 +66,21 @@ test('nothing from the library is suggested, whichever id gives it away', () => 
   ];
   const { liked } = pickSeeds(library, 'tv', 2);
   liked[0].details = details;
-  const ids = (excludePlanned) => collectCandidates(liked, 'tv', exclusionSet(library, { excludePlanned })).map((c) => c.id);
+  const ids = (excludePlanned) => collectCandidates(liked, 'tv', exclusionSet(library, { excludeWatched: true, excludePlanned })).map((c) => c.id);
   assert.deepEqual(ids(true), [3]);
   assert.deepEqual(ids(false), [2, 3]);
+});
+
+test('which library titles are left out follows the settings', () => {
+  const item = (id, status, rating = null) => ({ id, status, rating, media: 'series', ids: {} });
+  const library = [
+    item(1, 'completed'), item(2, 'completed', 9), item(3, 'completed', 5), item(4, 'watching', 8), item(5, 'hold'),
+    item(6, 'dropped'), item(7, 'plantowatch'), item(8, 'plantowatch', 8),
+  ];
+  const left = (excludeWatched, excludePlanned) =>
+    [...exclusionSet(library, { excludeWatched, excludePlanned })].map((key) => Number(key.split(':')[1]));
+  assert.deepEqual(left(true, true), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(left(true, false), [1, 2, 3, 4, 5, 6, 8]);
+  assert.deepEqual(left(false, true), [3, 4, 5, 6, 7]);
+  assert.deepEqual(left(false, false), [3, 4, 5, 6]);
 });

@@ -25,6 +25,7 @@ export const DEFAULTS = {
   catalogs: { tv: true, movies: true, anime: true },
   count: 30,
   influence: 2,
+  excludeWatched: true,
   excludePlanned: true,
   refreshDays: 1,
 };
@@ -45,6 +46,7 @@ export function normalizeConfig(input) {
     catalogs,
     count: Math.round(clamp(raw.count, 10, 60, DEFAULTS.count)),
     influence: clamp(raw.influence, 1, 4, DEFAULTS.influence),
+    excludeWatched: typeof raw.excludeWatched === 'boolean' ? raw.excludeWatched : DEFAULTS.excludeWatched,
     excludePlanned: typeof raw.excludePlanned === 'boolean' ? raw.excludePlanned : DEFAULTS.excludePlanned,
     refreshDays: Math.round(clamp(raw.refreshDays, 1, 60, DEFAULTS.refreshDays)),
   };

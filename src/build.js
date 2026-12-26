@@ -19,8 +19,8 @@ const hash = (value) => createHash('sha256').update(JSON.stringify(value)).diges
 /** What a ranking was made from. When either part changes, the ranking is out of date. */
 export function fingerprints(library, kind, config) {
   const rated = library.filter((i) => i.kind === kind && i.rating).map((i) => [i.id, i.rating]).sort((a, b) => a[0] - b[0]);
-  const { influence, count, excludePlanned } = config;
-  return { ratings: hash(rated), settings: hash([influence, count, excludePlanned]) };
+  const { influence, count, excludeWatched, excludePlanned } = config;
+  return { ratings: hash(rated), settings: hash([influence, count, excludeWatched, excludePlanned]) };
 }
 
 export function isDue(ranking, prints, { now, refreshDays, force }) {
@@ -32,7 +32,7 @@ export function isDue(ranking, prints, { now, refreshDays, force }) {
   return ranking.ratings !== prints.ratings && now - ranking.at >= refreshDays * DAY - DAY / 4;
 }
 
-/** The part of a ranking to publish: whatever has not been watched since it was made. */
+/** The part of a ranking to publish: leaves out what was watched since it was made. */
 export function visibleItems(ranking, library, config) {
   const excluded = exclusionSet(library, config);
   return (ranking?.items ?? []).filter((item) => !keysOf(item).some((key) => excluded.has(key))).slice(0, config.count);

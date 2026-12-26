@@ -111,6 +111,7 @@ function fillForm(config) {
   for (const kind of KIND_ORDER) $(`kind-${kind}`).checked = config.catalogs[kind];
   $('influence').value = config.influence;
   $('count').value = config.count;
+  $('exclude-watched').checked = config.excludeWatched;
   $('exclude-planned').checked = config.excludePlanned;
   const refresh = [...$('refresh').options].map((o) => Number(o.value)).filter((days) => days <= config.refreshDays).pop();
   $('refresh').value = String(refresh);
@@ -123,6 +124,7 @@ function readForm() {
     catalogs: Object.fromEntries(KIND_ORDER.map((kind) => [kind, $(`kind-${kind}`).checked])),
     influence: $('influence').value,
     count: $('count').value,
+    excludeWatched: $('exclude-watched').checked,
     excludePlanned: $('exclude-planned').checked,
     refreshDays: $('refresh').value,
   });

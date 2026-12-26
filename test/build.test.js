@@ -101,3 +101,25 @@ test('when the model fails, the last good list stays; without one, viewer lists 
   assert.equal(fresh.state.rankings.tv.by, 'similarity');
   assert.equal(tv(fresh.files).length, 4);
 });
+
+test('the watched switch: on by default, and a watched title never recommends itself', async () => {
+  const embed = embedder([['Loved', 'Liked', 'Candidate 10']]);
+  const seen = routes([...library, row(c10)]); // Watched, not rated.
+  // Loved and Liked list each other, so both can come back once watched titles are allowed.
+  seen['GET /tv/1'] = { ...loved, users_recommendations: [...loved.users_recommendations, near(liked), near(loved)] };
+  seen['GET /tv/2'] = { ...liked, users_recommendations: [...liked.users_recommendations, near(loved)] };
+  const on = await run({ embed, routes: seen });
+  assert.equal(config.excludeWatched, true);
+  assert.deepEqual(tv(on.files).map((m) => m.id).sort(), ['tt11', 'tt12', 'tt13']);
+
+  const allowed = { ...config, excludeWatched: false };
+  for (const model of [embed, broken]) {
+    const off = await run({ embed: model, routes: seen, config: allowed });
+    const metas = tv(off.files);
+    assert.deepEqual(metas.map((m) => m.id).sort(), ['tt1', 'tt10', 'tt11', 'tt12', 'tt13', 'tt2']);
+    for (const meta of metas) assert.notEqual(meta.because.title, meta.name);
+  }
+  // Switching it takes effect on the next run, without waiting for a new rating.
+  const switched = await run({ embed, routes: seen, state: on.state, config: allowed });
+  assert.ok(tv(switched.files).some((m) => m.id === 'tt10'));
+});

@@ -14,10 +14,26 @@ export function keysOf({ id, media, ids = {} }) {
   return keys;
 }
 
-export function exclusionSet(library, { excludePlanned }) {
+export function sameTitle(a, b) {
+  const keys = keysOf(b);
+  return keysOf(a).some((key) => keys.includes(key));
+}
+
+/**
+ * What must not be suggested. The settings can let finished and planned titles back in. Titles
+ * that are being watched, on hold, dropped or rated 5 or lower stay out whatever the settings.
+ */
+function isLeftOut({ status, rating }, { excludeWatched, excludePlanned }) {
+  if (rating && rating <= 5) return true;
+  if (status === 'completed' || (status === 'plantowatch' && rating)) return excludeWatched;
+  if (status === 'plantowatch') return excludePlanned;
+  return true;
+}
+
+export function exclusionSet(library, config) {
   const keys = new Set();
   for (const item of library) {
-    if (item.status === 'plantowatch' && !excludePlanned && !item.rating) continue;
+    if (!isLeftOut(item, config)) continue;
     for (const key of keysOf(item)) keys.add(key);
   }
   return keys;

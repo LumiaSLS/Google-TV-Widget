@@ -35,11 +35,19 @@ Similarity comes from two sources. The language model [all-mpnet-base-v2](https:
 
 The model judges what a title is about, not how it feels to watch. It does not know that a show is slow or beautifully shot; the viewer lists make up for some of that.
 
-Up to 60 liked and 20 disliked titles per row are used, highest and most recent ratings first. Anything in your Simkl library is left out.
+Up to 60 liked and 20 disliked titles per row are used, highest and most recent ratings first.
+
+## What is left out
+
+| In your Simkl list | Suggested? |
+| - | - |
+| Watched, rated or not | No. Untick **Leave out titles I have already watched** to allow them. |
+| Plan to Watch | No. Untick **Leave out titles already on my Plan to Watch list** to allow them. |
+| Watching, on hold, dropped, or rated 5 or lower | Never |
 
 ## When lists change
 
-The workflow runs every day. Titles you have watched since disappear then. New picks are made when your ratings changed and the interval you chose (a day by default) has passed.
+The workflow runs every day. Titles you have watched since disappear then, unless you allowed watched titles. New picks are made when your ratings changed and the interval you chose (a day by default) has passed.
 
 ## What is public
 
