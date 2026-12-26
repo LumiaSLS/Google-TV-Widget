@@ -1,0 +1,26 @@
+{
+  "name": "simkl-ai-recommendations",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AI recommendations from your Simkl ratings, as a Nuvio / Stremio add-on hosted on GitHub Pages",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node src/build.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "blakejs": "^1.2.1",
+    "esbuild": "^0.28.2",
+    "tweetnacl": "^1.0.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.0",
+    "@fontsource-variable/figtree": "^6.0.0",
+    "libsodium-wrappers": "^0.9.0"
+  }
+}
