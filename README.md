@@ -31,6 +31,14 @@ Each rating becomes a weight. With the default setting:
 
 A pick's score is the weight of the title it resembles times how similar it is. Further matches add to that, each counting half as much as the one before; matches with titles you disliked subtract. Community ratings shift the result by a few percent, and a favourite that already led several picks counts a bit less for the next one, so one title cannot fill a row.
 
+Newer titles come first when the match is about equal. The score is multiplied by a factor for the release year:
+
+| Released | This year | 2011 | 2010 | 2000 | 1995 and earlier |
+| - | - | - | - | - | - |
+| Factor | 100% | 90% | 70% | 50% | 40% |
+
+An older title can still make a list by resembling a favourite much more closely.
+
 Similarity comes from two sources. The language model [all-mpnet-base-v2](https://huggingface.co/sentence-transformers/all-mpnet-base-v2) reads the story and genres of every candidate and compares them with every title you rated. Simkl's lists of similar titles and viewer recommendations supply the candidates and count for 40% where they pair two titles themselves. The code is in [`src/ai.js`](src/ai.js) and [`src/recommend.js`](src/recommend.js).
 
 The model judges what a title is about, not how it feels to watch. It does not know that a show is slow or beautifully shot; the viewer lists make up for some of that.

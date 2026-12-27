@@ -123,3 +123,15 @@ test('the watched switch: on by default, and a watched title never recommends it
   const switched = await run({ embed, routes: seen, state: on.state, config: allowed });
   assert.ok(tv(switched.files).some((m) => m.id === 'tt10'));
 });
+
+test('lists made by an older version of the ranking are made again on the next run', async () => {
+  const embed = embedder([]);
+  const first = await run({ embed });
+  const same = await run({ embed, state: first.state });
+  assert.equal(same.calls.filter((c) => c.name.startsWith('GET /tv/')).length, 0);
+  const old = structuredClone(first.state);
+  old.rankings.tv.settings = 'made before the version was part of this';
+  const again = await run({ embed, state: old });
+  assert.equal(again.state.rankings.tv.settings, first.state.rankings.tv.settings);
+  assert.ok(again.calls.some((c) => c.name.startsWith('GET /tv/')));
+});
