@@ -14,13 +14,14 @@ import { loadState, saveState } from './state.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DAY = 86_400_000;
+const RANKING_VERSION = 2; // Raise it when the ranking changes, so existing lists are made again.
 const hash = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 /** What a ranking was made from. When either part changes, the ranking is out of date. */
 export function fingerprints(library, kind, config) {
   const rated = library.filter((i) => i.kind === kind && i.rating).map((i) => [i.id, i.rating]).sort((a, b) => a[0] - b[0]);
   const { influence, count, excludeWatched, excludePlanned } = config;
-  return { ratings: hash(rated), settings: hash([influence, count, excludeWatched, excludePlanned]) };
+  return { ratings: hash(rated), settings: hash([RANKING_VERSION, influence, count, excludeWatched, excludePlanned]) };
 }
 
 export function isDue(ranking, prints, { now, refreshDays, force }) {

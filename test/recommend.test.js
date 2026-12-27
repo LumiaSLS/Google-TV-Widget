@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { collectCandidates, exclusionSet, pickSeeds, rank, scoreCandidate } from '../src/recommend.js';
-import { ratingWeight } from '../src/weights.js';
+import { ratingWeight, recencyWeight } from '../src/weights.js';
 import { near, series } from './helpers.js';
 
 const seed = (id, rating, influence = 2) => ({ id, title: `Seed ${id}`, rating, weight: ratingWeight(rating, influence) });
@@ -83,4 +83,21 @@ test('which library titles are left out follows the settings', () => {
   assert.deepEqual(left(true, false), [1, 2, 3, 4, 5, 6, 8]);
   assert.deepEqual(left(false, true), [3, 4, 5, 6, 7]);
   assert.deepEqual(left(false, false), [3, 4, 5, 6]);
+});
+
+test('newer titles weigh more: barely from 2011 on, clearly before that', () => {
+  const weight = (year) => recencyWeight(year, 2026);
+  for (let year = 1950; year < 2026; year += 1) assert.ok(weight(year + 1) >= weight(year), `${year}`);
+  assert.equal(weight(2026), 1);
+  assert.equal(weight(2027), 1);
+  const rounded = [2011, 2010, 2000, 1995, 1960].map((year) => Math.round(weight(year) * 100));
+  assert.deepEqual(rounded, [90, 70, 50, 40, 40]);
+});
+
+test('at the same match the newer title wins, but a much closer old one still beats it', () => {
+  const pick = (id, year, similarity) => candidate(id, [[1, similarity]], { year });
+  const order = (...picks) => rank(picks, [seed(1, 10)], 10).map((p) => p.id);
+  assert.deepEqual(order(pick(1, 1999, 0.8), pick(2, 2012, 0.8), pick(3, 2025, 0.8)), [3, 2, 1]);
+  assert.deepEqual(order(pick(1, 2025, 0.7), pick(2, 2012, 0.8)), [2, 1]); // From 2011 on, the match decides.
+  assert.deepEqual(order(pick(1, 2025, 0.4), pick(2, 2008, 0.9)), [2, 1]);
 });

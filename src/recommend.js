@@ -1,6 +1,6 @@
 // The ranking. Everything here is plain arithmetic on ratings and similarities, so what a rating
 // of 10 is worth never depends on the mood of a language model.
-import { ratingWeight } from './weights.js';
+import { ratingWeight, recencyWeight } from './weights.js';
 
 export const MAX_SEEDS = 60;
 const MAX_DISLIKES = 20;
@@ -91,6 +91,7 @@ export function collectCandidates(seeds, kind, excluded) {
 /**
  * Score = rating weight x similarity, best match first and every further match counting half of
  * the one before. One title very close to a 10 therefore beats one vaguely close to many 7s.
+ * The community rating and the release year then scale the result.
  */
 export function scoreCandidate(candidate, seedsById) {
   const parts = candidate.matches
@@ -101,7 +102,7 @@ export function scoreCandidate(candidate, seedsById) {
   const disliked = parts.filter((p) => p.value < 0).sort((a, b) => a.value - b.value);
   const quality = 0.75 + 0.25 * ((candidate.communityRating ?? 6.5) / 10);
   const score = halving(liked.map((p) => p.value)) + halving(disliked.map((p) => p.value));
-  return { score: score * (score > 0 ? quality : 1), lead: liked[0]?.seed ?? null };
+  return { score: score * (score > 0 ? quality * recencyWeight(candidate.year) : 1), lead: liked[0]?.seed ?? null };
 }
 
 /**
